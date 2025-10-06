@@ -1,0 +1,103 @@
+{
+  "users": [
+    {
+      "id": 1,
+      "username": "letoan242",
+      "email": "trinhhanh261293@gmail.com",
+      "password": "12345678",
+      "created_at": "2025-02-28T12:00:00Z",
+      "boards": [
+        {
+          "id": 101,
+          "title": "Dự án Website",
+          "description": "Quản lý tiến độ dự án website",
+          "backdrop": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/15/Cat_August_2010-4.jpg/640px-Cat_August_2010-4.jpg",
+          "is_starred": false,
+          "is_closed": false,
+          "created_at": "2025-02-28T12:30:00Z",
+          "lists": [
+            {
+              "id": 201,
+              "title": "Việc cần làm",
+              "created_at": "2025-02-28T13:00:00Z",
+              "tasks": []
+            },
+            {
+              "id": 202,
+              "title": "ewew",
+              "created_at": "2025-10-05T08:34:43.621Z",
+              "tasks": [
+                {
+                  "id": 302,
+                  "title": "thay đổi",
+                  "description": "",
+                  "status": "pending",
+                  "due_date": false,
+                  "tag": [],
+                  "created_at": "2025-10-05T08:34:48.130Z"
+                },
+                {
+                  "id": 301,
+                  "title": "ewew",
+                  "description": "",
+                  "status": "pending",
+                  "due_date": false,
+                  "tag": [],
+                  "created_at": "2025-10-05T08:34:48.130Z"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": 1759455933003,
+          "title": "rưqwe",
+          "description": false,
+          "is_starred": true,
+          "is_closed": false,
+          "created_at": "2025-10-03T01:45:33.003Z",
+          "lists": [],
+          "color": "bg-gradient-to-br from-orange-400 to-yellow-400"
+        },
+        {
+          "id": 1759457314802,
+          "title": "Dự án mới",
+          "description": false,
+          "backdrop": "/src/assets/images/board3.jpg",
+          "is_starred": true,
+          "is_closed": false,
+          "created_at": "2025-10-03T02:08:34.802Z",
+          "lists": []
+        },
+        {
+          "id": 1759457321796,
+          "title": "4242",
+          "description": false,
+          "backdrop": "/src/assets/images/board4.jpg",
+          "is_starred": true,
+          "is_closed": false,
+          "created_at": "2025-10-03T02:08:41.796Z",
+          "lists": []
+        },
+        {
+          "id": 1759457325588,
+          "title": "4343",
+          "description": false,
+          "backdrop": "/src/assets/images/board3.jpg",
+          "is_starred": false,
+          "is_closed": false,
+          "created_at": "2025-10-03T02:08:45.588Z",
+          "lists": []
+        }
+      ]
+    },
+    {
+      "id": 1759450794079,
+      "username": "letoan123",
+      "email": "letoan123@gmail.com",
+      "password": "12345678",
+      "created_at": "2025-10-03T00:19:54.079Z",
+      "boards": []
+    }
+  ]
+}
