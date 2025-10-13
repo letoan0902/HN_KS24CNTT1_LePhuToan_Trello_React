@@ -11,7 +11,6 @@ import type {
   List, 
   Task, 
   Label, 
-  ConfirmType, 
   LabelMode,
   FilterState,
   MoveState,
@@ -40,12 +39,11 @@ export default function BoardDetail() {
   // Modal state
   const [showFilterModal, setShowFilterModal] = useState(false);
   const [showCloseModal, setShowCloseModal] = useState(false);
+  const [modalAction, setModalAction] = useState<'closeBoard' | 'deleteList' | 'deleteTask'>('closeBoard');
   const [showMoveModal, setShowMoveModal] = useState(false);
   const [showLabelModal, setShowLabelModal] = useState(false);
   const [showCreateLabelModal, setShowCreateLabelModal] = useState(false);
   const [showDateModal, setShowDateModal] = useState(false);
-  const [showConfirm, setShowConfirm] = useState(false);
-  const [confirmType, setConfirmType] = useState<ConfirmType>(null);
   
   // Move state
   const [moveState, setMoveState] = useState<MoveState>({
@@ -114,21 +112,6 @@ export default function BoardDetail() {
     return Array.from(colors);
   }, [currentBoard]);
 
-  // Kho nhãn cấp board (nội dung + màu, loại trùng)
-  const boardLabels = useMemo(() => {
-    const map = new Map<string, { content: string; color: string }>();
-    if (currentBoard?.lists) {
-      currentBoard.lists.forEach((l: List) => {
-        l.tasks?.forEach((t: Task) => {
-          (t.tag || []).forEach((tg: Label) => {
-            const key = `${tg.content}|${tg.color}`;
-            if (!map.has(key)) map.set(key, { content: tg.content, color: tg.color });
-          });
-        });
-      });
-    }
-    return Array.from(map.values());
-  }, [currentBoard]);
 
   // Hàm kiểm tra task có thỏa filter không
   const matchTaskFilter = (task: Task) => {
@@ -175,6 +158,9 @@ export default function BoardDetail() {
     detailCompleted: false,
     detailDescription: ''
   });
+
+  // State để theo dõi focus của input title
+  const [isTitleInputFocused, setIsTitleInputFocused] = useState(false);
   const joditConfig = useMemo(() => ({
     readonly: false,
     height: 320,
@@ -246,6 +232,7 @@ export default function BoardDetail() {
   // Đóng modal chi tiết task
   const handleCloseTaskDetail = () => {
     setTaskDetailState(prev => ({ ...prev, showDetailModal: false }));
+    setIsTitleInputFocused(false); // Reset focus state khi đóng modal
   };
 
   // Mở/đóng Move modal
@@ -311,26 +298,36 @@ export default function BoardDetail() {
     // Tạo bản sao sâu của currentBoard (đã có thể đã move task)
     const updated = JSON.parse(JSON.stringify(currentBoard)) as Board;
     
-    // Cập nhật thông tin task trong list hiện tại
+    // Tìm task trong tất cả lists
+    let taskFound = false;
     updated.lists = updated.lists.map((l: List) => {
-      if (l.id !== taskDetailState.currentListId) return l;
-      return {
-        ...l,
-        tasks: l.tasks.map((t: Task) =>
-          t.id === taskDetailState.currentTaskId
-            ? {
-                ...t,
-                title,
-                description: taskDetailState.detailDescription,
-                status: taskDetailState.detailCompleted ? 'complete' : 'pending',
-                created_at: dateState.startDateISO || new Date().toISOString(),
-                due_date: dateState.dueDateISO || false,
-                tag: labelState.tempTags,
-              }
-            : t
-        ),
-      };
+      const taskIndex = l.tasks.findIndex((t: Task) => t.id === taskDetailState.currentTaskId);
+      if (taskIndex !== -1) {
+        taskFound = true;
+        return {
+          ...l,
+          tasks: l.tasks.map((t: Task) =>
+            t.id === taskDetailState.currentTaskId
+              ? {
+                  ...t,
+                  title,
+                  description: taskDetailState.detailDescription,
+                  status: taskDetailState.detailCompleted ? 'complete' : 'pending',
+                  created_at: dateState.startDateISO || new Date().toISOString(),
+                  due_date: dateState.dueDateISO || false,
+                  tag: labelState.tempTags,
+                }
+              : t
+          ),
+        };
+      }
+      return l;
     });
+    
+    if (!taskFound) {
+      showError('Không tìm thấy task để cập nhật');
+      return;
+    }
     
     try {
       await (dispatch(
@@ -338,6 +335,7 @@ export default function BoardDetail() {
       ) as any);
       showSuccess('Đã lưu');
       setTaskDetailState(prev => ({ ...prev, showDetailModal: false }));
+      setIsTitleInputFocused(false); // Reset focus state khi lưu thành công
     } catch (e) {
       showError('Lưu thất bại');
     }
@@ -372,8 +370,7 @@ export default function BoardDetail() {
     const title = labelState.labelFormTitle.trim();
     if (!title) { showError('⛔ Title cannot be blank!'); return; }
     if (labelState.labelMode === 'create') {
-      const maxId = labelState.tempTags.reduce((m: number, tg: Label) => Math.max(m, tg.id || 400), 400);
-      const newTag = { id: maxId + 1, content: title, color: labelColors[labelState.labelColorIndex] };
+      const newTag = { id: Date.now(), content: title, color: labelColors[labelState.labelColorIndex] };
       setLabelState(prev => ({ ...prev, tempTags: [...prev.tempTags, newTag] }));
       showSuccess('Đã tạo label');
     } else if (labelState.labelMode === 'edit' && labelState.labelEditId != null) {
@@ -407,20 +404,25 @@ export default function BoardDetail() {
   // Đóng board hiện tại (confirm)
   const handleConfirmCloseBoard = async () => {
     if (!user?.id || !currentBoard) return;
-    const updated: Board = { ...currentBoard, is_closed: true, is_starred: false };
-    try {
-      await (dispatch(updateBoard({ userId: user.id, boardId: currentBoard.id, boardData: updated })) as any);
-      setShowCloseModal(false);
-      showSuccess('Đã đóng board');
-      // chọn board mở tiếp theo
-      const next = boards.filter(b => !b.is_closed && b.id !== currentBoard.id)[0];
-      if (next) {
-        setSelectedBoardId(next.id);
-      } else {
-        navigate('/dashboard');
+    if (modalAction === 'closeBoard') {
+      const updated: Board = { ...currentBoard, is_closed: true, is_starred: false };
+      try {
+        await (dispatch(updateBoard({ userId: user.id, boardId: currentBoard.id, boardData: updated })) as any);
+        setShowCloseModal(false);
+        showSuccess('Đã đóng board');
+        // chọn board mở tiếp theo
+        const next = boards.filter(b => !b.is_closed && b.id !== currentBoard.id)[0];
+        if (next) {
+          setSelectedBoardId(next.id);
+        } else {
+          navigate('/dashboard');
+        }
+      } catch {
+        showError('Đóng board thất bại');
       }
-    } catch {
-      showError('Đóng board thất bại');
+    } else {
+      // Xử lý xóa list hoặc task
+      await handleConfirmDelete();
     }
   };
 
@@ -435,9 +437,8 @@ export default function BoardDetail() {
       return;
     }
     const updated: Board = { ...currentBoard };
-    const maxId = (updated.lists || []).reduce((m: number, l: List) => Math.max(m, l.id), 200);
     const newList: List = {
-      id: maxId + 1,
+      id: Date.now(),
       title,
       created_at: new Date().toISOString(),
       tasks: [],
@@ -466,9 +467,8 @@ export default function BoardDetail() {
     const updated: Board = { ...currentBoard };
     updated.lists = updated.lists.map((l: List) => {
       if (l.id !== listId) return l;
-      const maxTaskId = (l.tasks || []).reduce((m: number, t: Task) => Math.max(m, t.id), 300);
       const newTask: Task = {
-        id: maxTaskId + 1,
+        id: Date.now(),
         title,
         description: '',
         status: 'pending',
@@ -502,8 +502,23 @@ export default function BoardDetail() {
     const title = editingListTitle.trim();
     if (!title) {
       showError('⛔ Title cannot be blank!');
+      // Reset về giá trị ban đầu và tắt editing mode khi validation fail
+      const originalList = currentBoard.lists.find(l => l.id === listId);
+      if (originalList) {
+        setEditingListTitle(originalList.title);
+      }
+      setEditingListId(null); // Tắt editing mode
       return;
     }
+    
+    // Kiểm tra xem title có thực sự thay đổi không
+    const originalList = currentBoard.lists.find(l => l.id === listId);
+    if (originalList && originalList.title === title) {
+      setEditingListId(null);
+      setEditingListTitle('');
+      return;
+    }
+    
     const updated: Board = { ...currentBoard };
     updated.lists = updated.lists.map((l: List) => (l.id === listId ? { ...l, title } : l));
     try {
@@ -513,6 +528,12 @@ export default function BoardDetail() {
       setEditingListTitle('');
     } catch {
       showError('Đổi tên list thất bại');
+      // Reset về giá trị ban đầu và tắt editing mode khi có lỗi
+      const originalList = currentBoard.lists.find(l => l.id === listId);
+      if (originalList) {
+        setEditingListTitle(originalList.title);
+      }
+      setEditingListId(null);
     }
   };
 
@@ -520,36 +541,39 @@ export default function BoardDetail() {
   const [targetTaskId, setTargetTaskId] = useState<number | null>(null);
 
   const openConfirmRemoveList = (listId: number) => {
-    setConfirmType('removeList');
+    setModalAction('deleteList');
     setTargetListId(listId);
     setTargetTaskId(null);
-    setShowConfirm(true);
+    setShowCloseModal(true);
   };
 
   const openConfirmRemoveTask = () => {
     if (taskDetailState.currentListId == null || taskDetailState.currentTaskId == null) return;
-    setConfirmType('removeTask');
+    setModalAction('deleteTask');
     setTargetListId(taskDetailState.currentListId);
     setTargetTaskId(taskDetailState.currentTaskId);
-    setShowConfirm(true);
+    setShowCloseModal(true);
   };
 
   const handleConfirmDelete = async () => {
-    if (!user?.id || !currentBoard || !confirmType) return;
+    if (!user?.id || !currentBoard) return;
     try {
       const updated: Board = { ...currentBoard };
-      if (confirmType === 'removeList' && targetListId != null) {
+      if (modalAction === 'deleteList' && targetListId != null) {
         updated.lists = updated.lists.filter((l: List) => l.id !== targetListId);
-      } else if (confirmType === 'removeTask' && targetListId != null && targetTaskId != null) {
+      } else if (modalAction === 'deleteTask' && targetListId != null && targetTaskId != null) {
         updated.lists = updated.lists.map((l: List) =>
           l.id === targetListId ? { ...l, tasks: l.tasks.filter((t: Task) => t.id !== targetTaskId) } : l
         );
       }
       await (dispatch(updateBoard({ userId: user.id, boardId: currentBoard.id, boardData: updated })) as any);
-      setShowConfirm(false);
-      setConfirmType(null);
+      
+      // Cập nhật currentBoard state để giao diện render lại
+      setCurrentBoard(updated);
+      
+      setShowCloseModal(false);
       showSuccess('Đã xóa');
-      if (confirmType === 'removeTask') {
+      if (modalAction === 'deleteTask') {
         setTaskDetailState(prev => ({ ...prev, showDetailModal: false }));
       }
     } catch {
@@ -669,7 +693,7 @@ export default function BoardDetail() {
                   }}
                 />
               </div>
-              <button className="flex w-21 h-8 justify-center items-center gap-1.5 rounded bg-black bg-opacity-50 border-none cursor-pointer mr-1">
+              <button className="flex w-21 h-8 justify-center items-center gap-1.5 rounded bg-[rgba(0,0,0,0.5)] border-none cursor-pointer mr-1">
                 <img
                   className="w-4 h-4"
                   src="/src/assets/icons/btnBoard.png"
@@ -685,7 +709,7 @@ export default function BoardDetail() {
                 />
                 <span className="text-gray-900 font-medium leading-8">Table</span>
               </div>
-              <div className="h-8 rounded flex items-center gap-2 cursor-pointer px-1" onClick={() => setShowCloseModal(true)}>
+              <div className="h-8 rounded flex items-center gap-2 cursor-pointer px-1" onClick={() => { setModalAction('closeBoard'); setShowCloseModal(true); }}>
                 <img
                   className="w-4 h-4"
                   src="/src/assets/icons/close-board.png"
@@ -723,8 +747,8 @@ export default function BoardDetail() {
                     </p>
                   )}
                   <div className="flex items-center">
-                    <div className="ml-2 rounded cursor-pointer w-6 h-6 flex justify-center items-center" title="Delete list" onClick={() => openConfirmRemoveList(list.id)}>
-                      <img className="w-4 h-4" src="/src/assets/icons/list-addcard-board.png" alt="More" />
+                    <div className="ml-2 rounded cursor-pointer w-6 h-6 flex justify-center items-center" title="More options" onClick={() => startEditList(list.id, list.title)}>
+                      <img className="w-4 h-4" src="/src/assets/icons/more-maincard.png" alt="More" />
                     </div>
                   </div>
                 </div>
@@ -751,8 +775,8 @@ export default function BoardDetail() {
                     <div className="flex items-center gap-2 h-8 w-full rounded-lg cursor-pointer" onClick={() => setAddingCardListId(list.id)}>
                       <img className="w-4 h-4" src="/src/assets/icons/plus-board.png" alt="Plus" />
                       <span className="text-gray-900 font-medium leading-5">Add a card</span>
-                      <div className="w-6 h-6 flex items-center justify-center absolute right-1 top-1 rounded z-50">
-                        <img className="w-4 h-4" src="/src/assets/icons/list-addcard-board.png" alt="Add" />
+                      <div className="w-6 h-6 flex items-center justify-center absolute right-1 top-1 rounded z-50 cursor-pointer" title="Delete list" onClick={(e) => { e.stopPropagation(); openConfirmRemoveList(list.id); }}>
+                        <img className="w-4 h-4" src="/src/assets/icons/list-addcard-board.png" alt="Delete" />
                       </div>
                     </div>
                   ) : (
@@ -887,7 +911,7 @@ export default function BoardDetail() {
                       if (e.target.checked) setFilterState(prev => ({ ...prev, selectedLabelFilters: Array.from(new Set([...prev.selectedLabelFilters, c])) }));
                       else setFilterState(prev => ({ ...prev, selectedLabelFilters: prev.selectedLabelFilters.filter((x: string) => x !== c) }));
                     }} />
-                    <span className="listLabelFilter ml-4" style={{ backgroundColor: c }}></span>
+                    <span className="w-[100%] h-6 rounded ml-4 mr-2" style={{ backgroundColor: c }}></span>
                   </div>
                 ))}
               </div>
@@ -899,14 +923,14 @@ export default function BoardDetail() {
       {/* Close Board Modal */}
       {showCloseModal && (
         <>
-        <div className="fixed inset-0 bg-black/30 z-[50] animate-in fade-in duration-200"></div>
-        <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[55] w-[512px] rounded bg-white flex flex-col items-center shadow animate-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 bg-black/30 z-[90] animate-in fade-in duration-200"></div>
+        <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[100] w-[512px] rounded bg-white flex flex-col items-center shadow animate-in zoom-in-95 duration-200">
           <img className="w-22 h-22 mt-10" src="/src/assets/icons/exclamation-mark-board.png" alt="Warning" />
           <h1 className="text-gray-600 text-3xl font-semibold leading-11 mt-9">Are you sure?</h1>
           <p className="text-gray-600 text-lg font-normal leading-normal mt-6">You won't be able to revert this!</p>
           <div className="mt-8 mb-6 flex gap-2.5">
             <button className="text-white text-base font-medium h-10 px-4 rounded bg-blue-600 border-none cursor-pointer hover:bg-blue-700" onClick={handleConfirmCloseBoard}>
-              Yes, close it!
+              {modalAction === 'closeBoard' ? 'Yes, close it!' : 'Yes, delete it!'}
             </button>
             <button className="text-white text-base font-medium h-10 px-4 rounded bg-red-600 border-none cursor-pointer hover:bg-red-700" onClick={() => setShowCloseModal(false)}>
               Cancel
@@ -916,22 +940,6 @@ export default function BoardDetail() {
         </>
       )}
 
-      {/* Confirm Delete (List/Task) */}
-      {showConfirm && (
-        <>
-        <div className="fixed inset-0 bg-black/30 z-[50] animate-in fade-in duration-200"></div>
-        <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[55] w-[400px] rounded bg-white shadow p-6 animate-in zoom-in-95 duration-200">
-          <h2 className="text-lg font-semibold text-gray-700 mb-2">Xác nhận</h2>
-          <p className="text-gray-600 mb-4">
-            {confirmType === 'removeList' ? 'Bạn muốn xóa List này?' : 'Bạn muốn xóa Task này?'}
-          </p>
-          <div className="flex justify-end gap-2">
-            <button className="px-4 h-8 rounded bg-gray-200" onClick={() => setShowConfirm(false)}>Hủy</button>
-            <button className="px-4 h-8 rounded bg-red-600 text-white" onClick={handleConfirmDelete}>Xóa</button>
-          </div>
-        </div>
-        </>
-      )}
 
       {/* Modal chi tiết Task (state tạm) */}
         {taskDetailState.showDetailModal && (
@@ -942,7 +950,18 @@ export default function BoardDetail() {
           <div className="flex flex-col gap-1">
             <div className="min-h-9 flex gap-3 items-center">
               <input type="checkbox" className="w-4 h-4" checked={taskDetailState.detailCompleted} onChange={(e) => setTaskDetailState(prev => ({ ...prev, detailCompleted: e.target.checked }))} />
-              <input type="text" className="h-9 rounded bg-white shadow-sm text-gray-900 text-lg font-semibold leading-5 w-4/5 px-3 outline-none border border-gray-300" value={taskDetailState.detailTitle} onChange={(e) => setTaskDetailState(prev => ({ ...prev, detailTitle: e.target.value }))} />
+              <input 
+                type="text" 
+                className={`h-9 rounded bg-white m text-gray-900 text-lg font-semibold leading-5 w-4/5 px-3 outline-none transition-all duration-200 ${
+                  isTitleInputFocused 
+                    ? 'border-2 border-gray-500 shadow-s' 
+                    : 'border border-transparent hover:border-gray-300'
+                }`} 
+                value={taskDetailState.detailTitle} 
+                onChange={(e) => setTaskDetailState(prev => ({ ...prev, detailTitle: e.target.value }))}
+                onFocus={() => setIsTitleInputFocused(true)}
+                onBlur={() => setIsTitleInputFocused(false)}
+              />
             </div>
             <div className="h-5 flex items-center gap-1 ml-10">
               <span className="text-gray-600 leading-5 flex items-center">in list</span>
@@ -1064,25 +1083,6 @@ export default function BoardDetail() {
           <div className="p-3">
             <h4 className="text-gray-600 text-xs font-semibold leading-4">Labels</h4>
             <div className="pt-1 mt-2 max-h-46 overflow-y-auto">
-              {/* Kho nhãn cấp board để tick/untick */}
-              {boardLabels.map((bl) => {
-                const isChecked = !!labelState.tempTags.find((tg: Label) => tg.content === bl.content && tg.color === bl.color);
-                return (
-                  <div key={`${bl.content}|${bl.color}`} className="h-9 pl-1 flex items-center">
-                    <input className="w-4 h-4 flex-shrink-0 cursor-pointer" type="checkbox" checked={isChecked} onChange={(e)=>{
-                      if (e.target.checked) {
-                        const maxId = labelState.tempTags.reduce((m: number, tg: Label) => Math.max(m, tg.id || 400), 400);
-                        setLabelState(prev => ({ ...prev, tempTags: [...prev.tempTags, { id: maxId + 1, content: bl.content, color: bl.color }] }));
-                      } else {
-                        setLabelState(prev => ({ ...prev, tempTags: prev.tempTags.filter((tg: Label) => !(tg.content === bl.content && tg.color === bl.color)) }));
-                      }
-                    }} />
-                    <span className="w-full h-8 rounded ml-3 mr-1 flex items-center pl-3 pr-10 font-medium leading-8 text-ellipsis whitespace-nowrap overflow-hidden" style={{ background: bl.color, color: '#164b35' }}>
-                      {bl.content}
-                    </span>
-                  </div>
-                );
-              })}
               {labelState.tempTags.length === 0 && (
                 <div className="text-gray-500 text-sm px-2 py-1">Chưa có nhãn</div>
               )}
@@ -1201,7 +1201,7 @@ export default function BoardDetail() {
 
       {/* Thông báo Lỗi */}
         {toastState.toastError && (
-        <div className="fixed top-4 left-4 z-50">
+        <div className="fixed top-4 right-4 z-50">
           <div className="bg-red-50 border border-red-200 rounded-lg p-4 w-80">
             <div className="flex items-start justify-between">
               <div className="flex items-center gap-3">
@@ -1226,7 +1226,7 @@ export default function BoardDetail() {
 
       {/* Thông báo Thành công */}
         {toastState.toastSuccess && (
-        <div className="fixed top-4 left-4 z-50">
+        <div className="fixed top-4 right-4 z-50">
           <div className="bg-green-50 border border-green-200 rounded-lg p-4 w-80">
             <div className="flex items-center gap-3">
               <img src="/src/assets/icons/check_circle.png" alt="Success" className="w-5 h-5" />

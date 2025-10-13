@@ -18,7 +18,6 @@ const initialState: BoardState = {
   error: null,
 };
 
-// Async thunks
 const loadBoards = createAsyncThunk(
   'board/loadBoards',
   async (userId: number) => {

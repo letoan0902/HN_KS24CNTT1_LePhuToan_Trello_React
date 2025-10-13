@@ -13,23 +13,27 @@ export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(false);
+  const [isLoginAttempt, setIsLoginAttempt] = useState(false);
 
   useEffect(() => {
     dispatch(loadUserFromStorage());
   }, [dispatch]);
 
   useEffect(() => {
-    if (isAuthenticated) {
+    if (isAuthenticated && !isLoading && isLoginAttempt) {
       setShowSuccess(true);
       setTimeout(() => {
         window.location.href = '/dashboard';
       }, 2000);
+    } else if (isAuthenticated && !isLoading && !isLoginAttempt) {
+      window.location.href = '/dashboard';
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, isLoading, isLoginAttempt]);
 
   useEffect(() => {
     if (error) {
       setShowError(true);
+      setIsLoginAttempt(false);
     }
   }, [error]);
 
@@ -55,6 +59,7 @@ export default function Login() {
     e.preventDefault();
     setShowError(false);
     setShowSuccess(false);
+    setIsLoginAttempt(true);
     dispatch(clearError());
 
     dispatch(loginUser({ 
@@ -116,12 +121,11 @@ export default function Login() {
                 Email address
               </label>
               <input
-                type="email"
+                type="text"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="name@example.com"
                 className="w-full px-3 py-3 border border-gray-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent font-roboto"
-                required
               />
             </div>
 
@@ -135,7 +139,6 @@ export default function Login() {
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Password"
                 className="w-full px-3 py-3 border border-gray-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent font-roboto"
-                required
               />
             </div>
 

@@ -63,15 +63,13 @@ export const loadUserFromStorage = createAsyncThunk(
     const userStr = localStorage.getItem('user');
     if (userStr) {
       const user = JSON.parse(userStr);
-      // Only return basic user info for authentication
-      // Boards will be loaded separately from database
       return {
         id: user.id,
         username: user.username,
         email: user.email,
         password: user.password,
         created_at: user.created_at,
-        boards: [] // Always empty, will be loaded from database
+        boards: []
       };
     }
     return null;

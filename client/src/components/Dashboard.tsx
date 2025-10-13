@@ -58,12 +58,6 @@ export default function Dashboard() {
     return boards.filter(board => board.is_starred && !board.is_closed);
   };
 
-  // Get closed boards (for Closed Boards section)
-  const getClosedBoards = () => {
-    if (!boards) return [];
-    return boards.filter(board => board.is_closed);
-  };
-
   // Get section title and icon based on current view
   const getSectionInfo = () => {
     switch (currentView) {
@@ -94,6 +88,8 @@ export default function Dashboard() {
   // Handle view change
   const handleViewChange = (view: ViewType) => {
     dispatch(setCurrentView(view));
+    // Cập nhật URL với query parameter
+    navigate(`/dashboard?view=${view}`);
   };
 
   // Handle create board
@@ -180,7 +176,11 @@ export default function Dashboard() {
 
   // Handle board click
   const handleBoardClick = (boardId: number) => {
-    navigate(`/board/${boardId}`);
+    const board = boards?.find(b => b.id === boardId);
+    // Chỉ cho phép click vào board chưa đóng
+    if (board && !board.is_closed) {
+      navigate(`/board/${boardId}`);
+    }
   };
 
   // Handle logout
@@ -390,7 +390,9 @@ export default function Dashboard() {
               <div key={board.id} className="relative w-64 h-32 rounded group">
                 {board.backdrop ? (
                   <img
-                    className="w-full h-full object-cover rounded cursor-pointer"
+                    className={`w-full h-full object-cover rounded ${
+                      board.is_closed ? 'cursor-default' : 'cursor-pointer'
+                    }`}
                     src={board.backdrop}
                     alt={board.title}
                   />
@@ -398,26 +400,30 @@ export default function Dashboard() {
                   <div className={`w-full h-full rounded ${board.color || 'bg-gray-400'}`}></div>
                 )}
                 <div 
-                  className="absolute inset-0 bg-black bg-opacity-30 opacity-0 group-hover:opacity-30 rounded transition-opacity cursor-pointer"
+                  className={`absolute inset-0 bg-black bg-opacity-30 opacity-0 rounded transition-opacity ${
+                    board.is_closed ? 'cursor-default' : 'group-hover:opacity-30 cursor-pointer'
+                  }`}
                   onClick={() => handleBoardClick(board.id)}
                 ></div>
                 <span className="absolute top-4 left-4 text-white text-lg font-medium whitespace-nowrap overflow-hidden text-ellipsis w-4/5 drop-shadow-lg">
                   {board.title}
                 </span>
-                <div 
-                  className="absolute bottom-4 left-4 w-4/5 max-w-42 h-8 items-center pl-3 gap-2 rounded bg-slate-700 cursor-pointer hidden group-hover:flex"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleEditBoard(board.id);
-                  }}
-                >
-                  <img
-                    className="w-4 h-4"
-                    src="/src/assets/icons/iconEditBoard.png"
-                    alt="Edit"
-                  />
-                  <span className="text-white text-sm font-medium">Edit this board</span>
-                </div>
+                {!board.is_closed && (
+                  <div 
+                    className="absolute bottom-4 left-4 w-4/5 max-w-42 h-8 items-center pl-3 gap-2 rounded bg-slate-700 cursor-pointer hidden group-hover:flex"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleEditBoard(board.id);
+                    }}
+                  >
+                    <img
+                      className="w-4 h-4"
+                      src="/src/assets/icons/iconEditBoard.png"
+                      alt="Edit"
+                    />
+                    <span className="text-white text-sm font-medium">Edit this board</span>
+                  </div>
+                )}
               </div>
             ))}
 
@@ -451,7 +457,9 @@ export default function Dashboard() {
                   <div key={board.id} className="relative w-64 h-32 rounded group">
                     {board.backdrop ? (
                       <img
-                        className="w-full h-full object-cover rounded cursor-pointer"
+                        className={`w-full h-full object-cover rounded ${
+                      board.is_closed ? 'cursor-default' : 'cursor-pointer'
+                    }`}
                         src={board.backdrop}
                         alt={board.title}
                       />
@@ -459,84 +467,35 @@ export default function Dashboard() {
                       <div className={`w-full h-full rounded ${board.color || 'bg-gray-400'}`}></div>
                     )}
                     <div 
-                      className="absolute inset-0 bg-black bg-opacity-30 opacity-0 group-hover:opacity-30 rounded transition-opacity cursor-pointer"
+                      className={`absolute inset-0 bg-black bg-opacity-30 opacity-0 rounded transition-opacity ${
+                        board.is_closed ? 'cursor-default' : 'group-hover:opacity-30 cursor-pointer'
+                      }`}
                       onClick={() => handleBoardClick(board.id)}
                     ></div>
                     <span className="absolute top-4 left-4 text-white text-lg font-medium whitespace-nowrap overflow-hidden text-ellipsis w-4/5 drop-shadow-lg">
                       {board.title}
                     </span>
-                    <div 
-                      className="absolute bottom-4 left-4 w-4/5 max-w-42 h-8 items-center pl-3 gap-2 rounded bg-slate-700 cursor-pointer hidden group-hover:flex"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleEditBoard(board.id);
-                      }}
-                    >
-                      <img
-                        className="w-4 h-4"
-                        src="/src/assets/icons/iconEditBoard.png"
-                        alt="Edit"
-                      />
-                      <span className="text-white text-sm font-medium">Edit this board</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-
-          {/* Closed Boards Section - only show in 'all' view */}
-          {currentView === 'all' && (
-            <>
-              <div className="mx-6 h-18 flex items-center border-b border-gray-300 mb-4">
-                <div className="flex items-center gap-4">
-                  <img
-                    className="w-8 h-8"
-                    src="/src/assets/icons/closed-boards.png"
-                    alt="Closed"
-                  />
-                  <h2 className="text-2xl font-medium text-gray-900">Closed Boards</h2>
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-4 mx-6 md:mx-9 mb-8">
-                {getClosedBoards().map((board) => (
-                  <div key={board.id} className="relative w-64 h-32 rounded group opacity-60">
-                    {board.backdrop ? (
-                      <img
-                        className="w-full h-full object-cover rounded cursor-pointer"
-                        src={board.backdrop}
-                        alt={board.title}
-                      />
-                    ) : (
-                      <div className={`w-full h-full rounded ${board.color || 'bg-gray-400'}`}></div>
+                    {!board.is_closed && (
+                      <div 
+                        className="absolute bottom-4 left-4 w-4/5 max-w-42 h-8 items-center pl-3 gap-2 rounded bg-slate-700 cursor-pointer hidden group-hover:flex"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleEditBoard(board.id);
+                        }}
+                      >
+                        <img
+                          className="w-4 h-4"
+                          src="/src/assets/icons/iconEditBoard.png"
+                          alt="Edit"
+                        />
+                        <span className="text-white text-sm font-medium">Edit this board</span>
+                      </div>
                     )}
-                    <div 
-                      className="absolute inset-0 bg-black bg-opacity-30 opacity-0 group-hover:opacity-30 rounded transition-opacity cursor-pointer"
-                      onClick={() => handleBoardClick(board.id)}
-                    ></div>
-                    <span className="absolute top-4 left-4 text-white text-lg font-medium whitespace-nowrap overflow-hidden text-ellipsis w-4/5 drop-shadow-lg">
-                      {board.title}
-                    </span>
-                    <div 
-                      className="absolute bottom-4 left-4 w-4/5 max-w-42 h-8 items-center pl-3 gap-2 rounded bg-slate-700 cursor-pointer hidden group-hover:flex"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleEditBoard(board.id);
-                      }}
-                    >
-                      <img
-                        className="w-4 h-4"
-                        src="/src/assets/icons/iconEditBoard.png"
-                        alt="Edit"
-                      />
-                      <span className="text-white text-sm font-medium">Edit this board</span>
-                    </div>
                   </div>
                 ))}
               </div>
             </>
           )}
-
           {/* Starred Boards Section - only show in 'starred' view (standalone) */}
           {currentView === 'starred' && (
             <>
@@ -555,7 +514,9 @@ export default function Dashboard() {
                   <div key={board.id} className="relative w-64 h-32 rounded group">
                     {board.backdrop ? (
                       <img
-                        className="w-full h-full object-cover rounded cursor-pointer"
+                        className={`w-full h-full object-cover rounded ${
+                      board.is_closed ? 'cursor-default' : 'cursor-pointer'
+                    }`}
                         src={board.backdrop}
                         alt={board.title}
                       />
@@ -563,26 +524,30 @@ export default function Dashboard() {
                       <div className={`w-full h-full rounded ${board.color || 'bg-gray-400'}`}></div>
                     )}
                     <div 
-                      className="absolute inset-0 bg-black bg-opacity-30 opacity-0 group-hover:opacity-30 rounded transition-opacity cursor-pointer"
+                      className={`absolute inset-0 bg-black bg-opacity-30 opacity-0 rounded transition-opacity ${
+                        board.is_closed ? 'cursor-default' : 'group-hover:opacity-30 cursor-pointer'
+                      }`}
                       onClick={() => handleBoardClick(board.id)}
                     ></div>
                     <span className="absolute top-4 left-4 text-white text-lg font-medium whitespace-nowrap overflow-hidden text-ellipsis w-4/5 drop-shadow-lg">
                       {board.title}
                     </span>
-                    <div 
-                      className="absolute bottom-4 left-4 w-4/5 max-w-42 h-8 items-center pl-3 gap-2 rounded bg-slate-700 cursor-pointer hidden group-hover:flex"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleEditBoard(board.id);
-                      }}
-                    >
-                      <img
-                        className="w-4 h-4"
-                        src="/src/assets/icons/iconEditBoard.png"
-                        alt="Edit"
-                      />
-                      <span className="text-white text-sm font-medium">Edit this board</span>
-                    </div>
+                    {!board.is_closed && (
+                      <div 
+                        className="absolute bottom-4 left-4 w-4/5 max-w-42 h-8 items-center pl-3 gap-2 rounded bg-slate-700 cursor-pointer hidden group-hover:flex"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleEditBoard(board.id);
+                        }}
+                      >
+                        <img
+                          className="w-4 h-4"
+                          src="/src/assets/icons/iconEditBoard.png"
+                          alt="Edit"
+                        />
+                        <span className="text-white text-sm font-medium">Edit this board</span>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -607,7 +572,9 @@ export default function Dashboard() {
                   <div key={board.id} className="relative w-64 h-32 rounded group opacity-60">
                     {board.backdrop ? (
                       <img
-                        className="w-full h-full object-cover rounded cursor-pointer"
+                        className={`w-full h-full object-cover rounded ${
+                      board.is_closed ? 'cursor-default' : 'cursor-pointer'
+                    }`}
                         src={board.backdrop}
                         alt={board.title}
                       />
@@ -615,26 +582,30 @@ export default function Dashboard() {
                       <div className={`w-full h-full rounded ${board.color || 'bg-gray-400'}`}></div>
                     )}
                     <div 
-                      className="absolute inset-0 bg-black bg-opacity-30 opacity-0 group-hover:opacity-30 rounded transition-opacity cursor-pointer"
+                      className={`absolute inset-0 bg-black bg-opacity-30 opacity-0 rounded transition-opacity ${
+                        board.is_closed ? 'cursor-default' : 'group-hover:opacity-30 cursor-pointer'
+                      }`}
                       onClick={() => handleBoardClick(board.id)}
                     ></div>
                     <span className="absolute top-4 left-4 text-white text-lg font-medium whitespace-nowrap overflow-hidden text-ellipsis w-4/5 drop-shadow-lg">
                       {board.title}
                     </span>
-                    <div 
-                      className="absolute bottom-4 left-4 w-4/5 max-w-42 h-8 items-center pl-3 gap-2 rounded bg-slate-700 cursor-pointer hidden group-hover:flex"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleEditBoard(board.id);
-                      }}
-                    >
-                      <img
-                        className="w-4 h-4"
-                        src="/src/assets/icons/iconEditBoard.png"
-                        alt="Edit"
-                      />
-                      <span className="text-white text-sm font-medium">Edit this board</span>
-                    </div>
+                    {!board.is_closed && (
+                      <div 
+                        className="absolute bottom-4 left-4 w-4/5 max-w-42 h-8 items-center pl-3 gap-2 rounded bg-slate-700 cursor-pointer hidden group-hover:flex"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleEditBoard(board.id);
+                        }}
+                      >
+                        <img
+                          className="w-4 h-4"
+                          src="/src/assets/icons/iconEditBoard.png"
+                          alt="Edit"
+                        />
+                        <span className="text-white text-sm font-medium">Edit this board</span>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

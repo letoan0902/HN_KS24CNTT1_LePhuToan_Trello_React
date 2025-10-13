@@ -112,12 +112,11 @@ export default function Register() {
                 Email address
               </label>
               <input
-                type="email"
+                type="text"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="name@example.com"
                 className="w-full px-3 py-3 border border-gray-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent font-roboto"
-                required
               />
             </div>
 
@@ -131,7 +130,6 @@ export default function Register() {
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="Username"
                 className="w-full px-3 py-3 border border-gray-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent font-roboto"
-                required
               />
             </div>
 
@@ -145,7 +143,6 @@ export default function Register() {
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Password"
                 className="w-full px-3 py-3 border border-gray-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent font-roboto"
-                required
               />
             </div>
 
