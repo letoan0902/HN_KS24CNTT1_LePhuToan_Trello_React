@@ -1,5 +1,6 @@
 import axios from 'axios';
 import type { Board, CreateBoardData } from '../types/board';
+import type { User } from '../types/auth';
 
 const API_BASE_URL = 'http://localhost:3000';
 
@@ -17,10 +18,10 @@ export const boardApi = {
   },
 
   // Get user with boards using json-server query
-  async getUserWithBoards(userId: number): Promise<{ user: any; boards: Board[] }> {
+  async getUserWithBoards(userId: number): Promise<{ user: Pick<User, 'id' | 'username' | 'email' | 'created_at'>; boards: Board[] }> {
     try {
       const response = await axios.get(`${API_BASE_URL}/users/${userId}`);
-      const user = response.data;
+      const user: User = response.data;
       return {
         user: {
           id: user.id,

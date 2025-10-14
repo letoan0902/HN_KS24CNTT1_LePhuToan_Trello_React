@@ -51,7 +51,9 @@ export function checkData(value: string, type: string, _value2?: string): string
   return "valid";
 }
 
-export function validateUser(users: any[], email: string, password: string): string {
+import type { User } from '../types/auth';
+
+export function validateUser(users: User[], email: string, password: string): string {
   const user = users.find((element) => element.email === email);
   if (!user) {
     return "Email không tồn tại";
@@ -62,7 +64,7 @@ export function validateUser(users: any[], email: string, password: string): str
   }
 }
 
-export function validateSignUp(users: any[], email: string, username: string): string {
+export function validateSignUp(users: User[], email: string, username: string): string {
   const checkEmail = users.find((element) => element.email === email);
   const checkUsername = users.find((element) => element.username === username);
   if (checkEmail) {

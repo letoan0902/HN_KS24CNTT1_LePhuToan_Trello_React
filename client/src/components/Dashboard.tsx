@@ -2,8 +2,13 @@ import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { AppDispatch, RootState } from '../redux/store';
-import { setCurrentView, setSelectedBoardId, createBoard, updateBoard, loadBoards, clearError } from '../redux/slices/boardSlice';
-import type { ViewType, CreateBoardData } from '../types/board';
+import { setCurrentView, setSelectedBoardId, createBoard, updateBoard, loadBoards } from '../redux/slices/boardSlice';
+import ToastNotification from './common/ToastNotification';
+import Header from './common/Header';
+import Sidebar from './common/Sidebar';
+import { useToast } from '../hooks/useToast';
+import type { ViewType, CreateBoardData, Board } from '../types/board';
+import BoardComponent from './Board';
 
 export default function Dashboard() {
   const dispatch = useDispatch<AppDispatch>();
@@ -18,6 +23,9 @@ export default function Dashboard() {
   const [isEditMode, setIsEditMode] = useState(false);
   const [showMobileSidebar, setShowMobileSidebar] = useState(false);
   const [titleError, setTitleError] = useState('');
+  
+  // Toast hook
+  const { toastState, showSuccess, showError, closeError, closeSuccess } = useToast();
 
   const backgrounds = [
     '/src/assets/images/board1.jpg',
@@ -37,7 +45,6 @@ export default function Dashboard() {
 
   // Filter boards based on current view
   const getFilteredBoards = () => {
-    console.log('Filtering boards:', { boards, currentView });
     if (!boards) return [];
     
     switch (currentView) {
@@ -140,8 +147,7 @@ export default function Dashboard() {
   };
 
   // Handle save board
-  const handleSaveBoard = () => {
-    console.log('handleSaveBoard called, user:', user);
+  const handleSaveBoard = async () => {
     const validation = validateBoardTitle(boardTitle);
     if (validation !== "valid") {
       setTitleError(validation);
@@ -153,21 +159,31 @@ export default function Dashboard() {
       return;
     }
 
-    console.log('Creating/updating board for user:', user.id);
     const boardData: CreateBoardData = {
       title: boardTitle.trim(),
       backdrop: selectedBackground < 4 ? backgrounds[selectedBackground] : undefined,
       color: selectedBackground >= 4 ? colors[selectedBackground - 4] : undefined,
     };
 
-    if (isEditMode && selectedBoardId) {
-      dispatch(updateBoard({ 
-        userId: user.id, 
-        boardId: selectedBoardId, 
-        boardData: boardData as any 
-      }));
-    } else {
-      dispatch(createBoard({ userId: user.id, boardData }));
+    try {
+      if (isEditMode && selectedBoardId) {
+        const updateData: Partial<Board> = {
+          title: boardData.title,
+          backdrop: boardData.backdrop,
+          color: boardData.color
+        };
+        await dispatch(updateBoard({ 
+          userId: user.id, 
+          boardId: selectedBoardId, 
+          boardData: updateData 
+        })).unwrap();
+        showSuccess('Cập nhật board thành công');
+      } else {
+        await dispatch(createBoard({ userId: user.id, boardData })).unwrap();
+        showSuccess('Tạo board thành công');
+      }
+    } catch (error) {
+      showError('Lưu board thất bại');
     }
 
     setTitleError('');
@@ -201,7 +217,6 @@ export default function Dashboard() {
 
   // Load boards when user is available
   useEffect(() => {
-    console.log('Dashboard: User available, loading boards:', user?.id);
     if (user?.id) {
       dispatch(loadBoards(user.id));
     }
@@ -214,6 +229,18 @@ export default function Dashboard() {
       dispatch(setCurrentView(viewParam as ViewType));
     }
   }, [searchParams, dispatch]);
+
+  // Xử lý lỗi
+  useEffect(() => {
+    if (error) {
+      showError(error);
+    }
+  }, [error, showError]);
+
+  // Xử lý thông báo thành công
+  useEffect(() => {
+
+  }, [boards]);
 
   return (
     <div className="min-h-screen bg-white">
@@ -229,121 +256,29 @@ export default function Dashboard() {
         </div>
       )}
 
-      {/* Error State */}
-      {error && (
-        <div className="fixed top-4 right-4 bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded z-50">
-          <div className="flex items-center">
-            <span className="text-sm">{error}</span>
-            <button 
-              className="ml-4 text-red-500 hover:text-red-700"
-              onClick={() => dispatch(clearError())}
-            >
-              ×
-            </button>
-          </div>
-        </div>
-      )}
+      {/* Toast Notifications */}
+      <ToastNotification 
+        toastState={toastState}
+        onCloseError={closeError}
+        onCloseSuccess={closeSuccess}
+      />
 
       {/* Header */}
-      <header className="h-12 bg-gray-50 shadow-lg flex justify-between items-center fixed w-full z-50">
-        <div className="h-full w-60 flex items-center border-r border-gray-300">
-          <img
-            className="ml-4 w-20 h-4"
-            src="/src/assets/images/trello-logo-full.png.png"
-            alt="Trello Logo"
-          />
-        </div>
-        <div className="flex items-center space-x-2 mr-4">
-          <div 
-            className="w-12 h-10 flex justify-center items-center cursor-pointer rounded hover:bg-gray-200 md:hidden"
-            onClick={toggleMobileSidebar}
-          >
-            <img
-              className="w-4 h-4"
-              src="/src/assets/icons/list-dashboard.png"
-              alt="List"
-            />
-          </div>
-        </div>
-      </header>
+      <Header 
+        onToggleMobileSidebar={toggleMobileSidebar}
+        showMobileMenu={true}
+      />
 
       <div className="flex">
         {/* Sidebar */}
-        <div className="fixed top-12 left-0 h-screen w-60 bg-gray-50 border-r border-gray-300 z-40 hidden md:block">
-          <div className="p-4">
-            <div className="mb-1">
-              <span className="text-xs font-medium text-gray-600 uppercase tracking-wide ml-4">
-                YOUR WORKSPACES
-              </span>
-            </div>
-
-            <div className="space-y-0 mb-4">
-              <div 
-                className={`flex items-center px-4 py-2 h-10 hover:bg-gray-200 cursor-pointer ${
-                  currentView === 'all' ? 'text-blue-600 bg-blue-50' : 'text-blue-600'
-                }`}
-                onClick={() => handleViewChange('all')}
-              >
-                <img
-                  className="w-4 h-4 mr-2"
-                  src="/src/assets/images/list-dashboard.png"
-                  alt="Boards"
-                />
-                <span className="text-sm font-medium">Boards</span>
-              </div>
-              <div 
-                className={`flex items-center px-4 py-2 h-10 hover:bg-gray-200 cursor-pointer ${
-                  currentView === 'starred' ? 'text-blue-600 bg-blue-50' : 'text-blue-600'
-                }`}
-                onClick={() => handleViewChange('starred')}
-              >
-                <img
-                  className="w-4 h-4 mr-2"
-                  src="/src/assets/images/star-dashboard.png"
-                  alt="Starred"
-                />
-                <span className="text-sm font-medium">Starred Boards</span>
-              </div>
-              <div 
-                className={`flex items-center px-4 py-2 h-10 hover:bg-gray-200 cursor-pointer ${
-                  currentView === 'closed' ? 'text-blue-600 bg-blue-50' : 'text-blue-600'
-                }`}
-                onClick={() => handleViewChange('closed')}
-              >
-                <img
-                  className="w-4 h-4 mr-2"
-                  src="/src/assets/images/close-dashboard.png"
-                  alt="Closed"
-                />
-                <span className="text-sm font-medium">Closed Boards</span>
-              </div>
-            </div>
-
-            <div className="border-t border-gray-400 opacity-25 my-4"></div>
-            
-            <div className="space-y-0">
-              <div className="flex items-center px-4 py-2 h-10 text-blue-600 hover:bg-gray-200 cursor-pointer">
-                <img
-                  className="w-4 h-4 mr-2"
-                  src="/src/assets/images/setting-dashboard.png"
-                  alt="Settings"
-                />
-                <span className="text-sm font-medium">Settings</span>
-              </div>
-              <div 
-                className="flex items-center px-4 py-2 h-10 text-blue-600 hover:bg-gray-200 cursor-pointer"
-                onClick={handleLogout}
-              >
-                <img
-                  className="w-4 h-4 mr-2"
-                  src="/src/assets/images/signout-dashboard.png"
-                  alt="Sign out"
-                />
-                <span className="text-sm font-medium">Sign out</span>
-              </div>
-            </div>
-          </div>
-        </div>
+        <Sidebar
+          isDashboard={true}
+          currentView={currentView}
+          onViewChange={handleViewChange}
+          showMobileSidebar={showMobileSidebar}
+          onCloseMobileSidebar={closeMobileSidebar}
+          onLogout={handleLogout}
+        />
 
         {/* Main Content */}
         <div className="md:ml-60 mt-12 flex-1 overflow-x-hidden overflow-y-auto h-screen ">
@@ -387,45 +322,13 @@ export default function Dashboard() {
           {currentView === 'all' && (
             <div className="flex flex-wrap gap-4 mx-6 md:mx-9 mb-8">
               {getFilteredBoards().map((board) => (
-              <div key={board.id} className="relative w-64 h-32 rounded group">
-                {board.backdrop ? (
-                  <img
-                    className={`w-full h-full object-cover rounded ${
-                      board.is_closed ? 'cursor-default' : 'cursor-pointer'
-                    }`}
-                    src={board.backdrop}
-                    alt={board.title}
-                  />
-                ) : (
-                  <div className={`w-full h-full rounded ${board.color || 'bg-gray-400'}`}></div>
-                )}
-                <div 
-                  className={`absolute inset-0 bg-black bg-opacity-30 opacity-0 rounded transition-opacity ${
-                    board.is_closed ? 'cursor-default' : 'group-hover:opacity-30 cursor-pointer'
-                  }`}
-                  onClick={() => handleBoardClick(board.id)}
-                ></div>
-                <span className="absolute top-4 left-4 text-white text-lg font-medium whitespace-nowrap overflow-hidden text-ellipsis w-4/5 drop-shadow-lg">
-                  {board.title}
-                </span>
-                {!board.is_closed && (
-                  <div 
-                    className="absolute bottom-4 left-4 w-4/5 max-w-42 h-8 items-center pl-3 gap-2 rounded bg-slate-700 cursor-pointer hidden group-hover:flex"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleEditBoard(board.id);
-                    }}
-                  >
-                    <img
-                      className="w-4 h-4"
-                      src="/src/assets/icons/iconEditBoard.png"
-                      alt="Edit"
-                    />
-                    <span className="text-white text-sm font-medium">Edit this board</span>
-                  </div>
-                )}
-              </div>
-            ))}
+                <BoardComponent
+                  key={board.id}
+                  board={board}
+                  onOpen={handleBoardClick}
+                  onEdit={handleEditBoard}
+                />
+              ))}
 
             {/* Create Board Button - only show in 'all' view */}
             {currentView === 'all' && (
@@ -454,44 +357,12 @@ export default function Dashboard() {
               </div>
               <div className="flex flex-wrap gap-4 mx-6 md:mx-9 mb-8">
                 {getStarredBoards().map((board) => (
-                  <div key={board.id} className="relative w-64 h-32 rounded group">
-                    {board.backdrop ? (
-                      <img
-                        className={`w-full h-full object-cover rounded ${
-                      board.is_closed ? 'cursor-default' : 'cursor-pointer'
-                    }`}
-                        src={board.backdrop}
-                        alt={board.title}
-                      />
-                    ) : (
-                      <div className={`w-full h-full rounded ${board.color || 'bg-gray-400'}`}></div>
-                    )}
-                    <div 
-                      className={`absolute inset-0 bg-black bg-opacity-30 opacity-0 rounded transition-opacity ${
-                        board.is_closed ? 'cursor-default' : 'group-hover:opacity-30 cursor-pointer'
-                      }`}
-                      onClick={() => handleBoardClick(board.id)}
-                    ></div>
-                    <span className="absolute top-4 left-4 text-white text-lg font-medium whitespace-nowrap overflow-hidden text-ellipsis w-4/5 drop-shadow-lg">
-                      {board.title}
-                    </span>
-                    {!board.is_closed && (
-                      <div 
-                        className="absolute bottom-4 left-4 w-4/5 max-w-42 h-8 items-center pl-3 gap-2 rounded bg-slate-700 cursor-pointer hidden group-hover:flex"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleEditBoard(board.id);
-                        }}
-                      >
-                        <img
-                          className="w-4 h-4"
-                          src="/src/assets/icons/iconEditBoard.png"
-                          alt="Edit"
-                        />
-                        <span className="text-white text-sm font-medium">Edit this board</span>
-                      </div>
-                    )}
-                  </div>
+                  <BoardComponent
+                    key={board.id}
+                    board={board}
+                    onOpen={handleBoardClick}
+                    onEdit={handleEditBoard}
+                  />
                 ))}
               </div>
             </>
@@ -511,44 +382,12 @@ export default function Dashboard() {
               </div>
               <div className="flex flex-wrap gap-4 mx-6 md:mx-9 mb-8">
                 {getFilteredBoards().map((board) => (
-                  <div key={board.id} className="relative w-64 h-32 rounded group">
-                    {board.backdrop ? (
-                      <img
-                        className={`w-full h-full object-cover rounded ${
-                      board.is_closed ? 'cursor-default' : 'cursor-pointer'
-                    }`}
-                        src={board.backdrop}
-                        alt={board.title}
-                      />
-                    ) : (
-                      <div className={`w-full h-full rounded ${board.color || 'bg-gray-400'}`}></div>
-                    )}
-                    <div 
-                      className={`absolute inset-0 bg-black bg-opacity-30 opacity-0 rounded transition-opacity ${
-                        board.is_closed ? 'cursor-default' : 'group-hover:opacity-30 cursor-pointer'
-                      }`}
-                      onClick={() => handleBoardClick(board.id)}
-                    ></div>
-                    <span className="absolute top-4 left-4 text-white text-lg font-medium whitespace-nowrap overflow-hidden text-ellipsis w-4/5 drop-shadow-lg">
-                      {board.title}
-                    </span>
-                    {!board.is_closed && (
-                      <div 
-                        className="absolute bottom-4 left-4 w-4/5 max-w-42 h-8 items-center pl-3 gap-2 rounded bg-slate-700 cursor-pointer hidden group-hover:flex"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleEditBoard(board.id);
-                        }}
-                      >
-                        <img
-                          className="w-4 h-4"
-                          src="/src/assets/icons/iconEditBoard.png"
-                          alt="Edit"
-                        />
-                        <span className="text-white text-sm font-medium">Edit this board</span>
-                      </div>
-                    )}
-                  </div>
+                  <BoardComponent
+                    key={board.id}
+                    board={board}
+                    onOpen={handleBoardClick}
+                    onEdit={handleEditBoard}
+                  />
                 ))}
               </div>
             </>
@@ -569,43 +408,12 @@ export default function Dashboard() {
               </div>
               <div className="flex flex-wrap gap-4 mx-6 md:mx-9 mb-8">
                 {getFilteredBoards().map((board) => (
-                  <div key={board.id} className="relative w-64 h-32 rounded group opacity-60">
-                    {board.backdrop ? (
-                      <img
-                        className={`w-full h-full object-cover rounded ${
-                      board.is_closed ? 'cursor-default' : 'cursor-pointer'
-                    }`}
-                        src={board.backdrop}
-                        alt={board.title}
-                      />
-                    ) : (
-                      <div className={`w-full h-full rounded ${board.color || 'bg-gray-400'}`}></div>
-                    )}
-                    <div 
-                      className={`absolute inset-0 bg-black bg-opacity-30 opacity-0 rounded transition-opacity ${
-                        board.is_closed ? 'cursor-default' : 'group-hover:opacity-30 cursor-pointer'
-                      }`}
-                      onClick={() => handleBoardClick(board.id)}
-                    ></div>
-                    <span className="absolute top-4 left-4 text-white text-lg font-medium whitespace-nowrap overflow-hidden text-ellipsis w-4/5 drop-shadow-lg">
-                      {board.title}
-                    </span>
-                    {!board.is_closed && (
-                      <div 
-                        className="absolute bottom-4 left-4 w-4/5 max-w-42 h-8 items-center pl-3 gap-2 rounded bg-slate-700 cursor-pointer hidden group-hover:flex"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleEditBoard(board.id);
-                        }}
-                      >
-                        <img
-                          className="w-4 h-4"
-                          src="/src/assets/icons/iconEditBoard.png"
-                          alt="Edit"
-                        />
-                        <span className="text-white text-sm font-medium">Edit this board</span>
-                      </div>
-                    )}
+                  <div key={board.id} className="opacity-60">
+                    <BoardComponent
+                      board={board}
+                      onOpen={handleBoardClick}
+                      onEdit={handleEditBoard}
+                    />
                   </div>
                 ))}
               </div>
@@ -614,99 +422,6 @@ export default function Dashboard() {
 
         </div>
 
-        {/* Mobile Sidebar Overlay */}
-        {showMobileSidebar && (
-          <div 
-            className="fixed inset-0 bg-black bg-opacity-50 z-40 md:hidden"
-            onClick={closeMobileSidebar}
-          >
-            {/* Mobile Sidebar */}
-            <div className="fixed top-12 left-0 h-screen w-60 bg-gray-50 border-r border-gray-300 z-50">
-              <div className="p-4">
-                <div className="mb-1">
-                  <span className="text-xs font-medium text-gray-600 uppercase tracking-wide ml-4">
-                    YOUR WORKSPACES
-                  </span>
-                </div>
-
-                <div className="space-y-0 mb-4">
-                  <div 
-                    className={`flex items-center px-4 py-2 h-10 hover:bg-gray-200 cursor-pointer ${
-                      currentView === 'all' ? 'text-blue-600 bg-blue-50' : 'text-blue-600'
-                    }`}
-                    onClick={() => {
-                      handleViewChange('all');
-                      closeMobileSidebar();
-                    }}
-                  >
-                    <img
-                      className="w-4 h-4 mr-2"
-                      src="/src/assets/images/list-dashboard.png"
-                      alt="Boards"
-                    />
-                    <span className="text-sm font-medium">Boards</span>
-                  </div>
-                  <div 
-                    className={`flex items-center px-4 py-2 h-10 hover:bg-gray-200 cursor-pointer ${
-                      currentView === 'starred' ? 'text-blue-600 bg-blue-50' : 'text-blue-600'
-                    }`}
-                    onClick={() => {
-                      handleViewChange('starred');
-                      closeMobileSidebar();
-                    }}
-                  >
-                    <img
-                      className="w-4 h-4 mr-2"
-                      src="/src/assets/images/star-dashboard.png"
-                      alt="Starred"
-                    />
-                    <span className="text-sm font-medium">Starred Boards</span>
-                  </div>
-                  <div 
-                    className={`flex items-center px-4 py-2 h-10 hover:bg-gray-200 cursor-pointer ${
-                      currentView === 'closed' ? 'text-blue-600 bg-blue-50' : 'text-blue-600'
-                    }`}
-                    onClick={() => {
-                      handleViewChange('closed');
-                      closeMobileSidebar();
-                    }}
-                  >
-                    <img
-                      className="w-4 h-4 mr-2"
-                      src="/src/assets/images/close-dashboard.png"
-                      alt="Closed"
-                    />
-                    <span className="text-sm font-medium">Closed Boards</span>
-                  </div>
-                </div>
-
-                <div className="border-t border-gray-400 opacity-25 my-4"></div>
-                
-                <div className="space-y-0">
-                  <div className="flex items-center px-4 py-2 h-10 text-blue-600 hover:bg-gray-200 cursor-pointer">
-                    <img
-                      className="w-4 h-4 mr-2"
-                      src="/src/assets/images/setting-dashboard.png"
-                      alt="Settings"
-                    />
-                    <span className="text-sm font-medium">Settings</span>
-                  </div>
-                  <div 
-                    className="flex items-center px-4 py-2 h-10 text-blue-600 hover:bg-gray-200 cursor-pointer"
-                    onClick={handleLogout}
-                  >
-                    <img
-                      className="w-4 h-4 mr-2"
-                      src="/src/assets/images/signout-dashboard.png"
-                      alt="Sign out"
-                    />
-                    <span className="text-sm font-medium">Sign out</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
       </div>
 
       {/* Create Board Modal */}

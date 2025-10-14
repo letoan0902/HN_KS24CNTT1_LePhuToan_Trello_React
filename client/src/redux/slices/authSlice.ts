@@ -51,8 +51,9 @@ export const loginUser = createAsyncThunk(
       }
       
       return user;
-    } catch (error: any) {
-      return rejectWithValue(error.message || 'Có lỗi xảy ra');
+  } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Có lỗi xảy ra';
+      return rejectWithValue(message);
     }
   }
 );
@@ -98,8 +99,9 @@ export const registerUser = createAsyncThunk(
 
       const user = await authApi.register(credentials);
       return user;
-    } catch (error: any) {
-      return rejectWithValue(error.message || 'Có lỗi xảy ra');
+  } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Có lỗi xảy ra';
+      return rejectWithValue(message);
     }
   }
 );

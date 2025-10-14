@@ -6,6 +6,10 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import type { AppDispatch, RootState } from '../redux/store';
 import { loadBoards, updateBoard } from '../redux/slices/boardSlice';
+import ToastNotification from './common/ToastNotification';
+import Header from './common/Header';
+import Sidebar from './common/Sidebar';
+import { useToast } from '../hooks/useToast';
 import type { 
   Board, 
   List, 
@@ -16,9 +20,9 @@ import type {
   MoveState,
   LabelState,
   DateState,
-  TaskDetailState,
-  ToastState
+  TaskDetailState
 } from '../types';
+import ListComponent from './List';
 
 export default function BoardDetail() {
   const navigate = useNavigate();
@@ -197,20 +201,8 @@ export default function BoardDetail() {
   const startDateValue = useMemo(() => (dateState.startDateISO ? dayjs(dateState.startDateISO) : null), [dateState.startDateISO]);
   const dueDateValue = useMemo(() => (dateState.dueDateISO ? dayjs(dateState.dueDateISO) : null), [dateState.dueDateISO]);
   
-  // Toast state
-  const [toastState, setToastState] = useState<ToastState>({
-    toastError: null,
-    toastSuccess: null
-  });
-
-  const showSuccess = (msg: string) => {
-    setToastState(prev => ({ ...prev, toastSuccess: msg }));
-    setTimeout(() => setToastState(prev => ({ ...prev, toastSuccess: null })), 1000);
-  };
-  const showError = (msg: string) => {
-    setToastState(prev => ({ ...prev, toastError: msg }));
-    setTimeout(() => setToastState(prev => ({ ...prev, toastError: null })), 2000);
-  };
+  // Toast hook
+  const { toastState, showSuccess, showError, closeError, closeSuccess } = useToast();
 
   // Mở modal chi tiết task khi click vào task
   const handleOpenTaskDetail = (listId: number, task: Task) => {
@@ -330,9 +322,9 @@ export default function BoardDetail() {
     }
     
     try {
-      await (dispatch(
+      await dispatch(
         updateBoard({ userId: user.id, boardId: currentBoard.id, boardData: updated })
-      ) as any);
+      ).unwrap();
       showSuccess('Đã lưu');
       setTaskDetailState(prev => ({ ...prev, showDetailModal: false }));
       setIsTitleInputFocused(false); // Reset focus state khi lưu thành công
@@ -394,7 +386,7 @@ export default function BoardDetail() {
     if (!user?.id || !currentBoard) return;
     const updated: Board = { ...currentBoard, is_starred: !currentBoard.is_starred };
     try {
-      await (dispatch(updateBoard({ userId: user.id, boardId: currentBoard.id, boardData: updated })) as any);
+      await dispatch(updateBoard({ userId: user.id, boardId: currentBoard.id, boardData: updated })).unwrap();
       showSuccess('Đã cập nhật Starred');
     } catch {
       showError('Cập nhật Starred thất bại');
@@ -407,7 +399,7 @@ export default function BoardDetail() {
     if (modalAction === 'closeBoard') {
       const updated: Board = { ...currentBoard, is_closed: true, is_starred: false };
       try {
-        await (dispatch(updateBoard({ userId: user.id, boardId: currentBoard.id, boardData: updated })) as any);
+        await dispatch(updateBoard({ userId: user.id, boardId: currentBoard.id, boardData: updated })).unwrap();
         setShowCloseModal(false);
         showSuccess('Đã đóng board');
         // chọn board mở tiếp theo
@@ -445,7 +437,7 @@ export default function BoardDetail() {
     };
     updated.lists = [...(updated.lists || []), newList];
     try {
-      await (dispatch(updateBoard({ userId: user.id, boardId: currentBoard.id, boardData: updated })) as any);
+      await dispatch(updateBoard({ userId: user.id, boardId: currentBoard.id, boardData: updated })).unwrap();
       showSuccess('Đã thêm list');
       setShowAddList(false);
       setNewListTitle('');
@@ -454,22 +446,20 @@ export default function BoardDetail() {
     }
   };
 
-  // Thêm Card
-  const [addingCardListId, setAddingCardListId] = useState<number | null>(null);
-  const [newCardTitle, setNewCardTitle] = useState('');
-  const handleCreateCard = async (listId: number) => {
+  // Thêm Card (nhận title từ List.tsx)
+  const handleCreateCard = async (listId: number, title: string) => {
     if (!user?.id || !currentBoard) return;
-    const title = newCardTitle.trim();
-    if (!title) {
+    const normalizedTitle = title.trim();
+    if (!normalizedTitle) {
       showError('⛔ Title cannot be blank!');
       return;
     }
-    const updated: Board = { ...currentBoard };
+      const updated: Board = { ...currentBoard };
     updated.lists = updated.lists.map((l: List) => {
       if (l.id !== listId) return l;
       const newTask: Task = {
         id: Date.now(),
-        title,
+          title: normalizedTitle,
         description: '',
         status: 'pending',
         due_date: false,
@@ -479,61 +469,35 @@ export default function BoardDetail() {
       return { ...l, tasks: [...(l.tasks || []), newTask] };
     });
     try {
-      await (dispatch(updateBoard({ userId: user.id, boardId: currentBoard.id, boardData: updated })) as any);
+      await dispatch(updateBoard({ userId: user.id, boardId: currentBoard.id, boardData: updated })).unwrap();
       showSuccess('Đã thêm card');
-      setAddingCardListId(null);
-      setNewCardTitle('');
     } catch {
       showError('Thêm card thất bại');
     }
   };
 
-  // Đổi tên/Xóa List
-  const [editingListId, setEditingListId] = useState<number | null>(null);
-  const [editingListTitle, setEditingListTitle] = useState('');
-
-  const startEditList = (listId: number, currentTitle: string) => {
-    setEditingListId(listId);
-    setEditingListTitle(currentTitle);
-  };
-
-  const commitEditList = async (listId: number) => {
+  // Đổi tên List (nhận title từ List.tsx)
+  const commitEditList = async (listId: number, newTitle: string) => {
     if (!user?.id || !currentBoard) return;
-    const title = editingListTitle.trim();
+    const title = newTitle.trim();
     if (!title) {
       showError('⛔ Title cannot be blank!');
-      // Reset về giá trị ban đầu và tắt editing mode khi validation fail
-      const originalList = currentBoard.lists.find(l => l.id === listId);
-      if (originalList) {
-        setEditingListTitle(originalList.title);
-      }
-      setEditingListId(null); // Tắt editing mode
       return;
     }
     
     // Kiểm tra xem title có thực sự thay đổi không
     const originalList = currentBoard.lists.find(l => l.id === listId);
     if (originalList && originalList.title === title) {
-      setEditingListId(null);
-      setEditingListTitle('');
       return;
     }
     
     const updated: Board = { ...currentBoard };
     updated.lists = updated.lists.map((l: List) => (l.id === listId ? { ...l, title } : l));
     try {
-      await (dispatch(updateBoard({ userId: user.id, boardId: currentBoard.id, boardData: updated })) as any);
+      await dispatch(updateBoard({ userId: user.id, boardId: currentBoard.id, boardData: updated })).unwrap();
       showSuccess('Đã đổi tên list');
-      setEditingListId(null);
-      setEditingListTitle('');
     } catch {
       showError('Đổi tên list thất bại');
-      // Reset về giá trị ban đầu và tắt editing mode khi có lỗi
-      const originalList = currentBoard.lists.find(l => l.id === listId);
-      if (originalList) {
-        setEditingListTitle(originalList.title);
-      }
-      setEditingListId(null);
     }
   };
 
@@ -584,91 +548,22 @@ export default function BoardDetail() {
   return (
     <div className="min-h-screen bg-white">
       {/* Header */}
-      <header className="h-12 bg-gray-50 shadow-lg flex justify-between items-center fixed w-full z-50">
-        <div className="h-full w-60 flex items-center border-r border-gray-300">
-          <img
-            className="ml-4 w-20 h-4"
-            src="/src/assets/images/trello-logo-full.png.png"
-            alt="Trello Logo"
-          />
-        </div>
-        <div className="flex items-center space-x-2 mr-4">
-          <div className="w-12 h-10 flex justify-center items-center cursor-pointer rounded hover:bg-gray-200 md:hidden">
-            <img
-              className="w-4 h-4"
-              src="/src/assets/icons/list-dashboard.png"
-              alt="List"
-            />
-          </div>
-        </div>
-      </header>
+      <Header 
+        onToggleMobileSidebar={() => {}}
+        showMobileMenu={true}
+      />
 
       <div className="flex">
         {/* Sidebar */}
-        <div className="fixed top-12 h-[calc(100vh-48px)] border border-gray-300 bg-gray-50 w-60">
-          <div className="p-4">
-            <div className="mb-1">
-              <span className="text-xs font-medium text-gray-600 uppercase tracking-wide ml-4">
-                YOUR WORKSPACES
-              </span>
-            </div>
-
-            <div className="space-y-0 mb-4">
-              <div className="flex items-center px-4 py-2 h-10 text-blue-600 hover:bg-gray-200 cursor-pointer" onClick={() => navigate('/dashboard?view=all')}>
-                <img className="w-4 h-4 mr-2" src="/src/assets/images/list-dashboard.png" alt="Boards" />
-                <span className="text-sm font-medium">Boards</span>
-              </div>
-              <div className="flex items-center px-4 py-2 h-10 text-blue-600 hover:bg-gray-200 cursor-pointer" onClick={() => navigate('/dashboard?view=starred')}>
-                <img className="w-4 h-4 mr-2" src="/src/assets/images/star-dashboard.png" alt="Starred" />
-                <span className="text-sm font-medium">Starred Boards</span>
-              </div>
-              <div className="flex items-center px-4 py-2 h-10 text-blue-600 hover:bg-gray-200 cursor-pointer" onClick={() => navigate('/dashboard?view=closed')}>
-                <img className="w-4 h-4 mr-2" src="/src/assets/images/close-dashboard.png" alt="Closed" />
-                <span className="text-sm font-medium">Closed Boards</span>
-              </div>
-            </div>
-
-            <div className="border-t border-gray-400 opacity-25 my-4"></div>
-            
-            <div className="space-y-0">
-              <div className="flex items-center justify-between px-3 py-2 h-8">
-                <span className="text-gray-900 font-semibold text-sm">Your boards</span>
-                <div className="w-6 h-6 flex justify-center items-center rounded cursor-pointer hover:bg-gray-200">
-                  <img
-                    className="w-4 h-4"
-                    src="/src/assets/icons/icons-plus-yourboard.png"
-                    alt="Plus"
-                  />
-                </div>
-              </div>
-              <div className="max-h-96 overflow-y-auto">
-                {boards
-                  .filter(b => !b.is_closed)
-                  .map((b) => (
-                    <div
-                      key={b.id}
-                      className={`px-3 py-1 h-8 flex items-center cursor-pointer rounded ${selectedBoardId === b.id ? 'bg-black/10' : 'hover:bg-gray-200'}`}
-                      onClick={() => {
-                        setSelectedBoardId(b.id);
-                        navigate(`/board/${b.id}`);
-                      }}
-                    >
-                      <div className="w-6 h-5 rounded opacity-70 mr-2 flex-shrink-0 overflow-hidden">
-                        {b.backdrop ? (
-                          <img className="w-6 h-5 object-cover" src={b.backdrop} alt="Board" />
-                        ) : (
-                          <div className={`w-6 h-5 rounded ${b.color || 'bg-gray-300'}`}></div>
-                        )}
-                      </div>
-                      <span className="text-gray-900 text-sm truncate">
-                        {b.title}
-                      </span>
-                    </div>
-                  ))}
-              </div>
-            </div>
-          </div>
-        </div>
+        <Sidebar
+          isDashboard={false}
+          boards={boards}
+          selectedBoardId={selectedBoardId || undefined}
+          onBoardSelect={(boardId) => {
+            setSelectedBoardId(boardId);
+            navigate(`/board/${boardId}`);
+          }}
+        />
 
         {/* Main Content */}
         <div className="ml-60 mt-12 flex-1 overflow-x-hidden overflow-y-auto h-screen">
@@ -730,75 +625,16 @@ export default function BoardDetail() {
 
           {/* Nội dung board: lists + tasks từ currentBoard */}
           <div className="pt-8 pl-6 flex gap-4 overflow-x-auto overflow-y-hidden whitespace-nowrap h-[calc(100%-58px)]">
-            {currentBoard?.lists?.map((list: any) => (
-              <div key={list.id} className="w-68 rounded-xl bg-gray-100 shadow-sm p-2 h-fit flex-shrink-0">
-                <div className="min-h-8 flex justify-between items-start mb-2 relative">
-                  {editingListId === list.id ? (
-                    <input
-                      className="w-full h-8 rounded bg-white shadow-sm border border-gray-300 px-3 text-gray-900 font-semibold"
-                      value={editingListTitle}
-                      onChange={(e) => setEditingListTitle(e.target.value)}
-                      onBlur={() => commitEditList(list.id)}
-                      autoFocus
-                    />
-                  ) : (
-                    <p className="w-full min-h-8 flex items-center pl-3 text-gray-900 font-semibold leading-5 whitespace-wrap" onClick={() => startEditList(list.id, list.title)}>
-                      {list.title}
-                    </p>
-                  )}
-                  <div className="flex items-center">
-                    <div className="ml-2 rounded cursor-pointer w-6 h-6 flex justify-center items-center" title="More options" onClick={() => startEditList(list.id, list.title)}>
-                      <img className="w-4 h-4" src="/src/assets/icons/more-maincard.png" alt="More" />
-                    </div>
-                  </div>
-                </div>
-                <div className="flex flex-col gap-2 max-h-92 overflow-y-auto">
-                  {list.tasks?.filter((t: any) => matchTaskFilter(t)).map((task: any) => (
-                    <div
-                      key={task.id}
-                      className="taskInfo h-9 rounded-lg bg-white shadow-sm flex items-center pl-3 gap-1 cursor-pointer"
-                      onClick={() => handleOpenTaskDetail(list.id, task)}
-                    >
-                      {task.status === 'pending' ? (
-                        <span className="textTask text-gray-900 w-full truncate pr-5">{task.title}</span>
-                      ) : (
-                        <>
-                          <img className="w-4 h-4" src="/src/assets/icons/complete-board.png" alt="Done" />
-                          <span className="textTask textTaskComplete w-full truncate pr-5">{task.title}</span>
-                        </>
-                      )}
-                    </div>
-                  ))}
-                </div>
-                <div className="relative mt-2.5 flex flex-col justify-between items-center rounded">
-                  {addingCardListId !== list.id ? (
-                    <div className="flex items-center gap-2 h-8 w-full rounded-lg cursor-pointer" onClick={() => setAddingCardListId(list.id)}>
-                      <img className="w-4 h-4" src="/src/assets/icons/plus-board.png" alt="Plus" />
-                      <span className="text-gray-900 font-medium leading-5">Add a card</span>
-                      <div className="w-6 h-6 flex items-center justify-center absolute right-1 top-1 rounded z-50 cursor-pointer" title="Delete list" onClick={(e) => { e.stopPropagation(); openConfirmRemoveList(list.id); }}>
-                        <img className="w-4 h-4" src="/src/assets/icons/list-addcard-board.png" alt="Delete" />
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="w-full">
-                      <textarea
-                        className="h-14 w-full rounded-lg bg-white shadow-sm border border-gray-300 resize-none block pt-2 pl-3 mb-2"
-                        placeholder="Enter a title or paste a link"
-                        value={newCardTitle}
-                        onChange={(e) => setNewCardTitle(e.target.value)}
-                      />
-                      <div className="flex gap-1">
-                        <button className="h-8 px-3 rounded bg-blue-600 border-none text-white text-sm font-medium leading-5 cursor-pointer" onClick={() => handleCreateCard(list.id)}>
-                          Add card
-                        </button>
-                        <span className="w-8 h-8 flex justify-center items-center rounded cursor-pointer" onClick={() => { setAddingCardListId(null); setNewCardTitle(''); }}>
-                          <img className="w-5 h-5" src="/src/assets/icons/close-add-a-card-board.png" alt="Close" />
-                        </span>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
+            {currentBoard?.lists?.map((list: List) => (
+              <ListComponent
+                key={list.id}
+                list={list}
+                filterTask={matchTaskFilter}
+                onCommitEdit={commitEditList}
+                onSubmitAddTask={handleCreateCard}
+                onDeleteList={openConfirmRemoveList}
+                onOpenTaskDetail={handleOpenTaskDetail}
+              />
             ))}
 
             {/* Thêm List */}
@@ -981,7 +817,7 @@ export default function BoardDetail() {
               <div className="ml-10 w-[720px]">
                 <JoditEditor
                   value={taskDetailState.detailDescription}
-                  config={joditConfig as any}
+                  config={joditConfig as unknown as Record<string, unknown>}
                   onChange={(content) => setTaskDetailState(prev => ({ ...prev, detailDescription: content }))}
                 />
               </div>
@@ -1172,7 +1008,7 @@ export default function BoardDetail() {
           <div className="px-2 pb-2">
             <label className="block text-gray-600 text-xs font-bold leading-4 mb-1">Start Date</label>
             <DatePicker
-              value={startDateValue as any}
+              value={startDateValue}
               onChange={(d) => setDateState(prev => ({ ...prev, startDateISO: d ? d.toDate().toISOString() : null }))}
               className="w-full mb-3"
               showTime={false}
@@ -1180,7 +1016,7 @@ export default function BoardDetail() {
             />
             <label className="block text-gray-600 text-xs font-bold leading-4 mb-1">Due Date</label>
             <DatePicker
-              value={dueDateValue as any}
+              value={dueDateValue}
               onChange={(d) => setDateState(prev => ({ ...prev, dueDateISO: d ? d.toDate().toISOString() : null }))}
               className="w-full"
               showTime
@@ -1199,42 +1035,12 @@ export default function BoardDetail() {
         </>
       )}
 
-      {/* Thông báo Lỗi */}
-        {toastState.toastError && (
-        <div className="fixed top-4 right-4 z-50">
-          <div className="bg-red-50 border border-red-200 rounded-lg p-4 w-80">
-            <div className="flex items-start justify-between">
-              <div className="flex items-center gap-3">
-                <img src="/src/assets/icons/remove_circle.png" alt="Error" className="w-5 h-5" />
-                <div>
-                  <div className="text-red-800 font-bold text-sm">Error</div>
-                  <div className="text-red-700 text-sm mt-1">
-                    {toastState.toastError}
-                  </div>
-                </div>
-              </div>
-              <button 
-                onClick={() => setToastState(prev => ({ ...prev, toastError: null }))}
-                className="text-red-400 hover:text-red-600"
-              >
-                <img src="/src/assets/icons/_BaseCloseButton.png" alt="Close" className="w-5 h-5" />
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Thông báo Thành công */}
-        {toastState.toastSuccess && (
-        <div className="fixed top-4 right-4 z-50">
-          <div className="bg-green-50 border border-green-200 rounded-lg p-4 w-80">
-            <div className="flex items-center gap-3">
-              <img src="/src/assets/icons/check_circle.png" alt="Success" className="w-5 h-5" />
-              <div className="text-green-800 font-medium text-sm">{toastState.toastSuccess}</div>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Toast Notifications */}
+      <ToastNotification 
+        toastState={toastState}
+        onCloseError={closeError}
+        onCloseSuccess={closeSuccess}
+      />
 
       {/* Overlays */}
       {showOverlay && (

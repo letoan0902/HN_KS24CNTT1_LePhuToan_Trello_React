@@ -3,17 +3,20 @@ import { useDispatch, useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
 import type { AppDispatch, RootState } from '../redux/store';
 import { loginUser, clearError, loadUserFromStorage } from '../redux/slices/authSlice';
+import ToastNotification from './common/ToastNotification';
+import { useToast } from '../hooks/useToast';
 
 export default function Login() {
   const dispatch = useDispatch<AppDispatch>();
   const { isLoading, error, isAuthenticated } = useSelector((state: RootState) => state.auth);
   
-  const [showError, setShowError] = useState(false);
-  const [showSuccess, setShowSuccess] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(false);
   const [isLoginAttempt, setIsLoginAttempt] = useState(false);
+  
+  // Toast hook
+  const { toastState, showSuccess, showError, closeError, closeSuccess } = useToast();
 
   useEffect(() => {
     dispatch(loadUserFromStorage());
@@ -21,44 +24,26 @@ export default function Login() {
 
   useEffect(() => {
     if (isAuthenticated && !isLoading && isLoginAttempt) {
-      setShowSuccess(true);
+      showSuccess('Đăng nhập thành công');
       setTimeout(() => {
         window.location.href = '/dashboard';
       }, 2000);
     } else if (isAuthenticated && !isLoading && !isLoginAttempt) {
       window.location.href = '/dashboard';
     }
-  }, [isAuthenticated, isLoading, isLoginAttempt]);
+  }, [isAuthenticated, isLoading, isLoginAttempt, showSuccess]);
 
   useEffect(() => {
     if (error) {
-      setShowError(true);
+      showError(error);
       setIsLoginAttempt(false);
     }
-  }, [error]);
-
-  useEffect(() => {
-    if (showError) {
-      const timer = setTimeout(() => {
-        setShowError(false);
-      }, 2000);
-      return () => clearTimeout(timer);
-    }
-  }, [showError]);
-
-  useEffect(() => {
-    if (showSuccess) {
-      const timer = setTimeout(() => {
-        setShowSuccess(false);
-      }, 2000);
-      return () => clearTimeout(timer);
-    }
-  }, [showSuccess]);
+  }, [error, showError]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    setShowError(false);
-    setShowSuccess(false);
+    closeError();
+    closeSuccess();
     setIsLoginAttempt(true);
     dispatch(clearError());
 
@@ -72,38 +57,12 @@ export default function Login() {
   return (
     <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
       <div className="w-full max-w-md">
-        <div className="fixed top-4 left-4 z-50 space-y-3">
-          {showError && (
-            <div className="bg-red-50 border border-red-200 rounded-lg p-4 w-80">
-              <div className="flex items-start justify-between">
-                <div className="flex items-center gap-3">
-                  <img src="/src/assets/icons/remove_circle.png" alt="Error" className="w-5 h-5" />
-                  <div>
-                    <div className="text-red-800 font-bold text-sm">Error</div>
-                    <div className="text-red-700 text-sm mt-1">
-                      {error}
-                    </div>
-                  </div>
-                </div>
-                <button 
-                  onClick={() => setShowError(false)}
-                  className="text-red-400 hover:text-red-600"
-                >
-                  <img src="/src/assets/icons/_BaseCloseButton.png" alt="Close" className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-          )}
-
-          {showSuccess && (
-            <div className="bg-green-50 border border-green-200 rounded-lg p-4 w-80">
-              <div className="flex items-center gap-3">
-                <img src="/src/assets/icons/check_circle.png" alt="Success" className="w-5 h-5" />
-                <div className="text-green-800 font-medium text-sm">Đăng nhập thành công</div>
-              </div>
-            </div>
-          )}
-        </div>
+        {/* Toast Notifications */}
+        <ToastNotification 
+          toastState={toastState}
+          onCloseError={closeError}
+          onCloseSuccess={closeSuccess}
+        />
 
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-8">
           <div className="text-center mb-8">
